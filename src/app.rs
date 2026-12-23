@@ -226,10 +226,9 @@ impl App {
         Self::section_frame(ui).show(ui, |ui| {
             ui.heading("Log");
             egui::ScrollArea::vertical()
+                .max_height(200.0)
                 .show(ui, |ui| {
-                    let log = egui::TextEdit::multiline(&mut self.grnr_log)
-                        .desired_rows(10);
-                    ui.add(log);
+                    ui.label(&self.grnr_log);
                 });
         });
     }
@@ -493,10 +492,9 @@ impl App {
         Self::section_frame(ui).show(ui, |ui| {
             ui.heading("Log");
             egui::ScrollArea::vertical()
+                .max_height(200.0)
                 .show(ui, |ui| {
-                    let log = egui::TextEdit::multiline(&mut self.slope_log)
-                        .desired_rows(10);
-                    ui.add(log);
+                    ui.label(&self.slope_log);
                 });
         });
     }
