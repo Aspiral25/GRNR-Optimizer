@@ -171,7 +171,6 @@ impl App {
                     ui.add(
                         egui::ProgressBar::new(self.grnr_progress / 100.0)
                             .text(format!("{:.0}%", self.grnr_progress))
-                            .desired_width(f32::INFINITY)
                             .desired_height(18.0)
                             .fill(ACCENT),
                     );
@@ -227,10 +226,8 @@ impl App {
         Self::section_frame(ui).show(ui, |ui| {
             ui.heading("Log");
             egui::ScrollArea::vertical()
-                .auto_shrink([false; 2])
                 .show(ui, |ui| {
                     let log = egui::TextEdit::multiline(&mut self.grnr_log)
-                        .desired_width(f32::INFINITY)
                         .desired_rows(10);
                     ui.add(log);
                 });
@@ -496,10 +493,8 @@ impl App {
         Self::section_frame(ui).show(ui, |ui| {
             ui.heading("Log");
             egui::ScrollArea::vertical()
-                .auto_shrink([false; 2])
                 .show(ui, |ui| {
                     let log = egui::TextEdit::multiline(&mut self.slope_log)
-                        .desired_width(f32::INFINITY)
                         .desired_rows(10);
                     ui.add(log);
                 });
