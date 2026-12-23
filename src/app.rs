@@ -674,16 +674,14 @@ impl eframe::App for App {
             ui.add_space(8.0);
         });
 
-        // Main content wrapped in scroll area
+        // Main content
         egui::CentralPanel::default().show(ctx, |ui| {
-            egui::ScrollArea::vertical().show(ui, |ui| {
-                ui.add_space(12.0);
-                match self.tab {
-                    Tab::Grnr => self.ui_grnr(ui),
-                    Tab::Slope => self.ui_slope(ui),
-                }
-                ui.add_space(20.0);
-            });
+            ui.add_space(12.0);
+            match self.tab {
+                Tab::Grnr => self.ui_grnr(ui),
+                Tab::Slope => self.ui_slope(ui),
+            }
+            ui.add_space(20.0);
         });
 
         // Footer signature
