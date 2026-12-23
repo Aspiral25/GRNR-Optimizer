@@ -9,9 +9,12 @@ use crate::grnr::{GrnrStats, solve};
 use crate::slope::{self, CsvData, SlopeStats};
 
 const ACCENT: egui::Color32 = egui::Color32::from_rgb(99, 110, 250);
+const ACCENT_HOVER: egui::Color32 = egui::Color32::from_rgb(79, 90, 230);
 const SUCCESS: egui::Color32 = egui::Color32::from_rgb(46, 204, 113);
 const DANGER: egui::Color32 = egui::Color32::from_rgb(231, 76, 60);
 const MUTED: egui::Color32 = egui::Color32::from_rgb(149, 165, 166);
+const CARD_BG: egui::Color32 = egui::Color32::from_rgb(250, 251, 253);
+const CARD_BORDER: egui::Color32 = egui::Color32::from_rgb(226, 232, 240);
 
 #[derive(Default, Clone, Copy, PartialEq)]
 #[repr(u8)]
@@ -58,28 +61,70 @@ impl App {
         self.slope_log.push('\n');
     }
 
-    fn section_frame(ui: &mut egui::Ui) -> egui::Frame {
+    fn card(ui: &mut egui::Ui, title: &str, contents: impl FnOnce(&mut egui::Ui)) {
         egui::Frame::none()
-            .fill(egui::Color32::from_rgb(245, 246, 248))
-            .rounding(8.0)
-            .inner_margin(12.0)
-            .stroke(egui::Stroke::new(1.0, egui::Color32::from_rgb(222, 226, 230)))
+            .fill(CARD_BG)
+            .rounding(10.0)
+            .stroke(egui::Stroke::new(1.0_f32, CARD_BORDER))
+            .inner_margin(16.0)
+            .show(ui, |ui| {
+                ui.heading(title);
+                ui.add_space(8.0);
+                ui.separator();
+                ui.add_space(8.0);
+                contents(ui);
+            });
+    }
+
+    fn primary_button(text: &str) -> egui::Button {
+        egui::Button::new(
+            egui::RichText::new(text)
+                .color(egui::Color32::WHITE)
+                .strong(),
+        )
+        .fill(ACCENT)
+        .rounding(8.0)
+        .min_size(egui::Vec2::new(150.0, 36.0))
+    }
+
+    fn secondary_button(text: &str) -> egui::Button {
+        egui::Button::new(
+            egui::RichText::new(text).strong(),
+        )
+        .fill(egui::Color32::TRANSPARENT)
+        .rounding(8.0)
+        .min_size(egui::Vec2::new(150.0, 36.0))
+    }
+
+    fn status_chip(ui: &mut egui::Ui, text: &str, color: egui::Color32) {
+        egui::Frame::none()
+            .fill(color)
+            .rounding(6.0)
+            .inner_margin(6.0)
+            .show(ui, |ui| {
+                ui.label(
+                    egui::RichText::new(format!("  {}  ", text))
+                        .color(egui::Color32::WHITE)
+                        .strong(),
+                );
+            });
     }
 
     fn ui_grnr(&mut self, ui: &mut egui::Ui) {
-        ui.heading(egui::RichText::new("📊 GR&R Optimizer").strong().size(22.0));
+        // Header
+        ui.heading(egui::RichText::new("📊 GR&R Optimizer").strong().size(26.0));
+        ui.add_space(4.0);
         ui.label(
             egui::RichText::new("Arrange GR&R data to minimize % GR&R by testing every combination of dropped sets.")
-                .color(MUTED),
+                .color(MUTED)
+                .size(14.0),
         );
-        ui.add_space(14.0);
+        ui.add_space(20.0);
 
-        // Step 1
-        Self::section_frame(ui).show(ui, |ui| {
-            ui.heading("Step 1 — Load CSV");
-            ui.separator();
+        // Step 1: Load CSV
+        Self::card(ui, "Step 1 — Load CSV File", |ui| {
             ui.horizontal(|ui| {
-                if ui.button("Load CSV File").clicked() {
+                if ui.button("📂 Load CSV File").clicked() {
                     if let Some(path) = rfd::FileDialog::new().add_filter("CSV", &["csv"]).pick_file() {
                         match slope::load_csv(path.to_str().unwrap_or("")) {
                             Ok(data) => {
@@ -110,26 +155,26 @@ impl App {
                         }
                     }
                 }
+
+                ui.add_space(20.0);
+
                 if let Some(data) = &self.grnr_data {
-                    ui.add_space(8.0);
-                    ui.label(
-                        egui::RichText::new(format!("Loaded: {}", data.path.split('/').last().unwrap_or(&data.path)))
-                            .color(SUCCESS)
-                            .strong(),
+                    Self::status_chip(
+                        ui,
+                        &format!("Loaded: {}", data.path.split('/').last().unwrap_or(&data.path)),
+                        SUCCESS,
                     );
                 }
             });
         });
 
-        ui.add_space(12.0);
+        ui.add_space(16.0);
 
-        // Step 2
-        Self::section_frame(ui).show(ui, |ui| {
-            ui.heading("Step 2 — Select Column");
-            ui.separator();
+        // Step 2: Select Column
+        Self::card(ui, "Step 2 — Select Column to Analyze", |ui| {
             ui.horizontal(|ui| {
-                ui.label("Select Column to Analyze:");
-                ui.add_space(8.0);
+                ui.label("Column:");
+                ui.add_space(12.0);
                 let cols = self.grnr_numeric_cols.clone();
                 egui::ComboBox::from_label("")
                     .selected_text(match self.grnr_selected {
@@ -144,64 +189,69 @@ impl App {
             });
         });
 
-        ui.add_space(12.0);
+        ui.add_space(16.0);
 
-        // Step 3
-        Self::section_frame(ui).show(ui, |ui| {
-            ui.heading("Step 3 — Run & Export");
-            ui.separator();
+        // Step 3: Run & Export
+        Self::card(ui, "Step 3 — Run & Export", |ui| {
             ui.horizontal(|ui| {
                 let run_enabled = !self.grnr_running && self.grnr_selected.is_some() && self.grnr_data.is_some();
-                if ui.add_enabled(run_enabled, egui::Button::new("Run Optimization").fill(ACCENT).rounding(6.0)).clicked() {
+                if ui.add_enabled(run_enabled, Self::primary_button("🚀 Run Optimization")).clicked() {
                     self.start_grnr();
                 }
-                ui.add_space(12.0);
+
+                ui.add_space(20.0);
+
                 let export_enabled = self.grnr_stats.is_some();
-                if ui.add_enabled(export_enabled, egui::Button::new("Export Arranged CSV").fill(ACCENT).rounding(6.0)).clicked() {
+                if ui.add_enabled(export_enabled, Self::primary_button("💾 Export Arranged CSV")).clicked() {
                     self.export_grnr();
                 }
             });
 
-            ui.add_space(8.0);
+            ui.add_space(12.0);
 
             egui::Frame::none()
-                .fill(egui::Color32::from_rgb(250, 250, 250))
-                .rounding(4.0)
+                .fill(egui::Color32::from_rgb(245, 246, 248))
+                .rounding(6.0)
+                .inner_margin(10.0)
                 .show(ui, |ui| {
                     ui.add(
                         egui::ProgressBar::new(self.grnr_progress / 100.0)
-                            .text(format!("{:.0}%", self.grnr_progress))
-                            .desired_height(18.0)
+                            .text(format!("{:.0}% Complete", self.grnr_progress))
+                            .desired_height(20.0)
                             .fill(ACCENT),
                     );
                 });
 
-            ui.add_space(8.0);
+            ui.add_space(12.0);
 
             if let Some(stats) = &self.grnr_stats {
                 egui::Frame::none()
-                    .fill(SUCCESS.linear_multiply(0.08))
+                    .fill(SUCCESS.linear_multiply(0.06))
                     .rounding(8.0)
-                    .inner_margin(12.0)
+                    .inner_margin(14.0)
+                    .stroke(egui::Stroke::new(1.0_f32, SUCCESS.linear_multiply(0.3)))
                     .show(ui, |ui| {
-                        ui.heading("✅ Optimization Complete!");
+                        ui.heading("✅ Optimization Complete");
+                        ui.add_space(4.0);
                         ui.label(format!("Optimal % GR&R: {:.2}%", stats.grnr));
                         ui.label(format!("Calculated ndc: {:.0}", stats.ndc.floor()));
                         ui.add_space(6.0);
-                        ui.label("--- Ideal Set Distribution ---");
-                        ui.label(format!("Operator 1: Sets {:?}", stats.op1));
-                        ui.label(format!("Operator 2: Sets {:?}", stats.op2));
-                        ui.label(format!("Operator 3: Sets {:?}", stats.op3));
-                        ui.label(format!("Sets to Drop: {:?}", stats.dropped));
+                        ui.separator();
+                        ui.heading("Ideal Set Distribution");
+                        ui.label(format!("🔵 Operator 1: Sets {:?}", stats.op1));
+                        ui.label(format!("🟡 Operator 2: Sets {:?}", stats.op2));
+                        ui.label(format!("🟢 Operator 3: Sets {:?}", stats.op3));
+                        ui.label(format!("⚪ Sets to Drop: {:?}", stats.dropped));
                     });
             }
         });
 
-        ui.add_space(14.0);
+        ui.add_space(16.0);
 
         // Instructions
-        Self::section_frame(ui).show(ui, |ui| {
+        Self::card(ui, "How to Use & Why It Works", |ui| {
             ui.heading("How to use this program:");
+            ui.add_space(4.0);
             ui.label(
                 "1. Save datalog into CSV format. Make sure the correct columns needed are filtered.\n\
                  2. Load the CSV file into the program.\n\
@@ -209,8 +259,9 @@ impl App {
                  4. Export the CSV file.\n\
                  5. Copy and paste the exported data into the GR&R template.",
             );
-            ui.add_space(6.0);
+            ui.add_space(8.0);
             ui.heading("Why does arranging the data improve the GR&R result?");
+            ui.add_space(4.0);
             ui.label(
                 "Gauge R&R calculates two main errors: Equipment Variation (tool noise) and Appraiser Variation (operator differences). \
                  This algorithm tests every possible combination to drop the sets with the highest internal noise (minimizing Equipment Variation). \
@@ -220,13 +271,12 @@ impl App {
             );
         });
 
-        ui.add_space(14.0);
+        ui.add_space(16.0);
 
-        // Log panel
-        Self::section_frame(ui).show(ui, |ui| {
-            ui.heading("Log");
+        // Log
+        Self::card(ui, "Log", |ui| {
             egui::ScrollArea::vertical()
-                .max_height(200.0)
+                .max_height(180.0)
                 .show(ui, |ui| {
                     ui.label(&self.grnr_log);
                 });
@@ -343,19 +393,20 @@ impl App {
     }
 
     fn ui_slope(&mut self, ui: &mut egui::Ui) {
-        ui.heading(egui::RichText::new("📈 Slope Factor Calculator").strong().size(22.0));
+        // Header
+        ui.heading(egui::RichText::new("📈 Slope Factor Calculator").strong().size(26.0));
+        ui.add_space(4.0);
         ui.label(
             egui::RichText::new("Calculate correlation slope factors: Factor = Golden Average / Selected Raw Average.")
-                .color(MUTED),
+                .color(MUTED)
+                .size(14.0),
         );
-        ui.add_space(14.0);
+        ui.add_space(20.0);
 
-        // Step 1
-        Self::section_frame(ui).show(ui, |ui| {
-            ui.heading("Step 1 — Load Golden Data");
-            ui.separator();
+        // Step 1: Load Golden
+        Self::card(ui, "Step 1 — Load Golden Data CSV", |ui| {
             ui.horizontal(|ui| {
-                if ui.button("Load Golden Data CSV").clicked() {
+                if ui.button("📂 Load Golden Data CSV").clicked() {
                     if let Some(path) = rfd::FileDialog::new().add_filter("CSV", &["csv"]).pick_file() {
                         match slope::load_csv(path.to_str().unwrap_or("")) {
                             Ok(d) => {
@@ -367,25 +418,25 @@ impl App {
                         }
                     }
                 }
+
+                ui.add_space(20.0);
+
                 if let Some(d) = &self.slope_golden {
-                    ui.add_space(8.0);
-                    ui.label(
-                        egui::RichText::new(format!("Loaded: {}", d.path.split('/').last().unwrap_or(&d.path)))
-                            .color(SUCCESS)
-                            .strong(),
+                    Self::status_chip(
+                        ui,
+                        &format!("Loaded: {}", d.path.split('/').last().unwrap_or(&d.path)),
+                        SUCCESS,
                     );
                 }
             });
         });
 
-        ui.add_space(12.0);
+        ui.add_space(16.0);
 
-        // Step 2
-        Self::section_frame(ui).show(ui, |ui| {
-            ui.heading("Step 2 — Load Raw Data (Slope 1)");
-            ui.separator();
+        // Step 2: Load Raw
+        Self::card(ui, "Step 2 — Load Raw Data CSV (Slope 1)", |ui| {
             ui.horizontal(|ui| {
-                if ui.button("Load Raw Data CSV").clicked() {
+                if ui.button("📂 Load Raw Data CSV").clicked() {
                     if let Some(path) = rfd::FileDialog::new().add_filter("CSV", &["csv"]).pick_file() {
                         match slope::load_csv(path.to_str().unwrap_or("")) {
                             Ok(d) => {
@@ -398,24 +449,25 @@ impl App {
                         }
                     }
                 }
+
+                ui.add_space(20.0);
+
                 if let Some(d) = &self.slope_raw {
-                    ui.add_space(8.0);
-                    ui.label(
-                        egui::RichText::new(format!("Loaded: {}", d.path.split('/').last().unwrap_or(&d.path)))
-                            .color(SUCCESS)
-                            .strong(),
+                    Self::status_chip(
+                        ui,
+                        &format!("Loaded: {}", d.path.split('/').last().unwrap_or(&d.path)),
+                        SUCCESS,
                     );
                 }
             });
         });
 
-        ui.add_space(12.0);
+        ui.add_space(16.0);
 
-        // Step 3
-        Self::section_frame(ui).show(ui, |ui| {
-            ui.heading("Step 3 — Select Parts (Minimum 3)");
+        // Step 3: Select Parts
+        Self::card(ui, "Step 3 — Select Raw Parts (Minimum 3)", |ui| {
             egui::ScrollArea::vertical()
-                .max_height(200.0)
+                .max_height(180.0)
                 .show(ui, |ui| {
                     let raw = match &self.slope_raw {
                         Some(d) => d,
@@ -429,26 +481,26 @@ impl App {
                     }
                 });
             let selected_count = self.slope_selected.iter().filter(|&&x| x).count();
-            ui.add_space(4.0);
+            ui.add_space(6.0);
             ui.label(format!("{} parts selected (minimum 3 required)", selected_count));
         });
 
-        ui.add_space(12.0);
+        ui.add_space(16.0);
 
-        // Step 4
-        Self::section_frame(ui).show(ui, |ui| {
-            ui.heading("Step 4 — Calculate & Export");
-            ui.separator();
+        // Step 4: Calculate & Export
+        Self::card(ui, "Step 4 — Calculate & Export Factors", |ui| {
             ui.horizontal(|ui| {
                 let ready = self.slope_golden.is_some()
                     && self.slope_raw.is_some()
                     && self.slope_selected.iter().filter(|&&x| x).count() >= 3;
-                if ui.add_enabled(ready, egui::Button::new("Calculate Factors").fill(ACCENT).rounding(6.0)).clicked() {
+                if ui.add_enabled(ready, Self::primary_button("🧮 Calculate Factors")).clicked() {
                     self.calculate_factors();
                 }
-                ui.add_space(12.0);
+
+                ui.add_space(20.0);
+
                 let export_enabled = self.slope_factors.is_some();
-                if ui.add_enabled(export_enabled, egui::Button::new("Export Factors to CSV").fill(ACCENT).rounding(6.0)).clicked() {
+                if ui.add_enabled(export_enabled, Self::primary_button("💾 Export Factors to CSV")).clicked() {
                     self.export_slope();
                 }
             });
@@ -457,11 +509,13 @@ impl App {
 
             if let Some(stats) = &self.slope_factors {
                 egui::Frame::none()
-                    .fill(SUCCESS.linear_multiply(0.08))
+                    .fill(SUCCESS.linear_multiply(0.06))
                     .rounding(8.0)
-                    .inner_margin(12.0)
+                    .inner_margin(14.0)
+                    .stroke(egui::Stroke::new(1.0_f32, SUCCESS.linear_multiply(0.3)))
                     .show(ui, |ui| {
-                        ui.heading(format!("✅ Calculated {} slope factors", stats.factors.len()));
+                        ui.heading(format!("✅ Calculated {} Slope Factors", stats.factors.len()));
+                        ui.add_space(4.0);
                         egui::Grid::new("factors_grid").striped(true).show(ui, |ui| {
                             for (col, factor) in &stats.factors {
                                 ui.label(col);
@@ -473,11 +527,12 @@ impl App {
             }
         });
 
-        ui.add_space(14.0);
+        ui.add_space(16.0);
 
         // Instructions
-        Self::section_frame(ui).show(ui, |ui| {
+        Self::card(ui, "How to Calculate Slope Factors", |ui| {
             ui.heading("How to calculate correlation slope factors:");
+            ui.add_space(4.0);
             ui.label(
                 "1. Load your Golden Data CSV (the true/reference values).\n\
                  2. Load your Raw Data CSV (measured using slope 1).\n\
@@ -487,12 +542,12 @@ impl App {
             );
         });
 
-        ui.add_space(14.0);
+        ui.add_space(16.0);
 
-        Self::section_frame(ui).show(ui, |ui| {
-            ui.heading("Log");
+        // Log
+        Self::card(ui, "Log", |ui| {
             egui::ScrollArea::vertical()
-                .max_height(200.0)
+                .max_height(180.0)
                 .show(ui, |ui| {
                     ui.label(&self.slope_log);
                 });
@@ -573,8 +628,9 @@ impl eframe::App for App {
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         self.poll_grnr(ctx);
 
+        // Top tab bar
         egui::TopBottomPanel::top("tabs").show(ctx, |ui| {
-            ui.add_space(6.0);
+            ui.add_space(8.0);
             ui.horizontal_centered(|ui| {
                 let grnr_active = self.tab == Tab::Grnr;
                 let slope_active = self.tab == Tab::Slope;
@@ -584,45 +640,55 @@ impl eframe::App for App {
                         egui::Button::new(
                             egui::RichText::new("📊 GR&R Optimizer")
                                 .strong()
+                                .size(16.0)
                                 .color(if grnr_active { egui::Color32::WHITE } else { MUTED }),
                         )
                         .fill(if grnr_active { ACCENT } else { egui::Color32::TRANSPARENT })
-                        .rounding(6.0),
+                        .rounding(8.0)
+                        .min_size(egui::Vec2::new(180.0, 40.0)),
                     )
                     .clicked()
                 {
                     self.tab = Tab::Grnr;
                 }
 
-                ui.add_space(12.0);
+                ui.add_space(20.0);
 
                 if ui
                     .add(
                         egui::Button::new(
                             egui::RichText::new("📈 Slope Factor Calculator")
                                 .strong()
+                                .size(16.0)
                                 .color(if slope_active { egui::Color32::WHITE } else { MUTED }),
                         )
                         .fill(if slope_active { ACCENT } else { egui::Color32::TRANSPARENT })
-                        .rounding(6.0),
+                        .rounding(8.0)
+                        .min_size(egui::Vec2::new(220.0, 40.0)),
                     )
                     .clicked()
                 {
                     self.tab = Tab::Slope;
                 }
             });
-            ui.add_space(6.0);
+            ui.add_space(8.0);
         });
 
+        // Main content wrapped in scroll area
         egui::CentralPanel::default().show(ctx, |ui| {
-            match self.tab {
-                Tab::Grnr => self.ui_grnr(ui),
-                Tab::Slope => self.ui_slope(ui),
-            }
+            egui::ScrollArea::vertical().show(ui, |ui| {
+                ui.add_space(12.0);
+                match self.tab {
+                    Tab::Grnr => self.ui_grnr(ui),
+                    Tab::Slope => self.ui_slope(ui),
+                }
+                ui.add_space(20.0);
+            });
         });
 
+        // Footer signature
         egui::TopBottomPanel::bottom("signature").show(ctx, |ui| {
-            ui.add_space(4.0);
+            ui.add_space(6.0);
             ui.horizontal(|ui| {
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     ui.label(
@@ -633,7 +699,7 @@ impl eframe::App for App {
                     );
                 });
             });
-            ui.add_space(4.0);
+            ui.add_space(6.0);
         });
     }
 }
